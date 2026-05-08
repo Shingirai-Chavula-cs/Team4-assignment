@@ -58,9 +58,10 @@ func (d *Downloader) Download(filename string) error {
 		// Try each replica until one succeeds
 		var chunkData []byte
 		var lastErr error
+		var success bool
 
 		for j, nodeAddr := range location.NodeAddrs {
-			chunkData, err := d.downloadChunkFromNode(nodeAddr, location.ChunkID)
+			chunkData, err = d.downloadChunkFromNode(nodeAddr, location.ChunkID)
 			if err != nil {
 				fmt.Printf("    Replica %d/%d: ✗ failed: %v\n", j+1, len(location.NodeAddrs), err)
 				lastErr = err
@@ -77,11 +78,12 @@ func (d *Downloader) Download(filename string) error {
 
 			fmt.Printf("    Replica %d/%d: ✓ downloaded\n", j+1, len(location.NodeAddrs))
 			fileData = append(fileData, chunkData...)
+			success = true
 			break
 		}
 
 		// If all replicas failed, return error
-		if len(chunkData) == 0 {
+		if !success {
 			return fmt.Errorf("failed to download chunk %d from any replica: %w", i, lastErr)
 		}
 	}
@@ -213,10 +215,12 @@ func (d *Downloader) DownloadWithOpts(filename string, opts DownloadOptions) err
 		// Try each replica with retries
 		var chunkData []byte
 		var lastErr error
+		var success bool
 
 		for j, nodeAddr := range location.NodeAddrs {
+			chunkData = nil // Reset for each replica
 			for attempt := 0; attempt < opts.MaxRetries; attempt++ {
-				chunkData, err := d.downloadChunkFromNode(nodeAddr, location.ChunkID)
+				chunkData, err = d.downloadChunkFromNode(nodeAddr, location.ChunkID)
 				if err != nil {
 					lastErr = err
 					if attempt < opts.MaxRetries-1 {
@@ -239,16 +243,17 @@ func (d *Downloader) DownloadWithOpts(filename string, opts DownloadOptions) err
 				fmt.Printf("    Replica %d/%d (attempt %d): ✓ downloaded\n",
 					j+1, len(location.NodeAddrs), attempt+1)
 				fileData = append(fileData, chunkData...)
+				success = true
 				break
 			}
 
-			if len(chunkData) > 0 {
+			if success {
 				break
 			}
 		}
 
 		// If all replicas failed, return error
-		if len(chunkData) == 0 {
+		if !success {
 			return fmt.Errorf("failed to download chunk %d from any replica: %w", i, lastErr)
 		}
 	}
